@@ -4,6 +4,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -26,22 +27,31 @@ public:
 	{
 		RCLCPP_INFO(this->get_logger(), "VIO data synchronization node started");
 
+		// ros参数： 图像 和 IMU 话题
+		const std::string image_topic =
+			declare_parameter<std::string>("image_topic", "/cam0/image_raw");
+		const std::string imu_topic =
+			declare_parameter<std::string>("imu_topic", "/imu0");
+		// qos
 		auto imu_qos = rclcpp::SensorDataQoS();
 		imu_qos.keep_last(2000);
 		auto image_qos = rclcpp::SensorDataQoS();
 		image_qos.keep_last(100);
 
+		// 创建IMU订阅和图像订阅
 		imu_subscription_ = create_subscription<sensor_msgs::msg::Imu>(
-			"/imu0",
+			imu_topic,
 			imu_qos, 
 			std::bind(&DataSyncNode::imu_callback, this, std::placeholders::_1)
 		);
-
 		image_subscription_ = create_subscription<sensor_msgs::msg::Image>(
-			"/cam0/image_raw",
+			image_topic,
 			image_qos,
 			std::bind(&DataSyncNode::image_callback, this, std::placeholders::_1)
 		);
+
+		RCLCPP_INFO(get_logger(), "Subscribing to image topic: %s", image_topic.c_str());
+		RCLCPP_INFO(get_logger(), "Subscribing to IMU topic: %s", imu_topic.c_str());
 
 		process_thread_ = std::thread(&DataSyncNode::process_loop, this);
 	}
@@ -187,7 +197,7 @@ private:
 				);
 				continue;
 			}
-			RCLCPP_INFO_STREAM(
+			RCLCPP_DEBUG_STREAM(
 				get_logger(),
 				"Synchronized measurement:"
 					<< " image=" << image_time

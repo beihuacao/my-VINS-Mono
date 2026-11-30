@@ -7,6 +7,10 @@
 
 ## Stage 1：图像与 IMU 时间同步
 
+**同步节点：data_sync_node**
+
+位于 vio_data_sync 功能包下。
+
 当前阶段只完成数据入口：
 
 ```text
@@ -15,17 +19,9 @@
 /imu0 ───────────┘
 ```
 
-节点不会执行特征跟踪或 VIO 估计。每条日志表示一帧图像已经取得包围其目标时刻
-的 IMU 数据。
+节点不会执行特征跟踪或 VIO 估计。每条日志表示一帧图像已经取得包围其目标时刻的 IMU 数据。
 
-### 构建
 
-```bash
-cd /home/dullfish/projects/VINS-Mono-project/my-VINS-Mono
-source /opt/ros/jazzy/setup.bash
-colcon build --symlink-install
-source install/setup.bash
-```
 
 ### 启动同步节点
 
@@ -36,6 +32,8 @@ cd /home/dullfish/projects/VINS-Mono-project/my-VINS-Mono
 source /opt/ros/jazzy/setup.bash
 source install/setup.bash
 ros2 launch vio_data_sync euroc_sync.launch.py
+ros2 launch vio_data_sync d435i_sync.launch.py
+ros2 launch vio_data_sync d435i_sync.launch.py log_level:=debug
 ```
 
 也可以直接运行并覆盖参数：
