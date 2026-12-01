@@ -13,7 +13,14 @@ find_package(cv_bridge REQUIRED)
 
 find_package(OpenCV REQUIRED)
 
-add_executable(feature_tracker_node src/feature_tracker_node.cpp)
+add_executable(feature_tracker_node 
+  src/feature_tracker_node.cpp
+  src/feature_tracker.cpp  
+)
+
+target_include_directories(feature_tracker_node PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR}/include
+)
 
 ament_target_dependencies(feature_tracker_node
   rclcpp

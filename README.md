@@ -118,3 +118,42 @@ git push origin main
 ```
 
 建议不要提交数据集以及 `build/`、`install/`、`log/` 构建产物。
+
+
+## Stage 2：视觉前端处理
+
+**视觉处理节点：feature_tracker_node**
+
+位于 feature_tracker 功能包下。
+
+终端 1：
+
+```bash
+cd /home/dullfish/projects/VINS-Mono-project/my-VINS-Mono
+source /opt/ros/jazzy/setup.bash
+source install/setup.bash
+ros2 run feature_tracker feature_tracker_node
+ros2 run feature_tracker feature_tracker_node \
+  --ros-args \
+  -p image_topic:=/camera/camera/infra1/image_rect_raw
+```
+
+```text
+EuRoC / D435i 灰度图像
+        ↓
+Shi–Tomasi 角点检测
+        ↓
+LK 帧间光流跟踪
+        ↓
+跟踪状态和边界过滤
+        ↓
+按跟踪次数优先保留老特征
+        ↓
+空间距离筛选
+        ↓
+在空白区域补充新特征
+        ↓
+更新 ID、跟踪次数和上一帧状态
+        ↓
+发布带特征及轨迹的可视化图像
+```

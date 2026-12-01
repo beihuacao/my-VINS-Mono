@@ -6,9 +6,9 @@ from launch.actions import IncludeLaunchDescription
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node
 from launch.actions import DeclareLaunchArgument
-from launch.substitutions import LaunchConfiguration
 from launch.actions import GroupAction
-
+from launch_ros.actions import SetParameter
+from launch.substitutions import LaunchConfiguration
 
 def generate_launch_description():
 
@@ -43,6 +43,10 @@ def generate_launch_description():
     realsense_driver = GroupAction(
         scoped=True,
         actions=[
+            SetParameter(
+                name="depth_module.emitter_enabled",
+                value=0,
+            ),
             realsense_include,
         ],
     )
