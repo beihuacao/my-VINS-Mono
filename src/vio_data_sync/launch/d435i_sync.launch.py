@@ -22,6 +22,11 @@ def generate_launch_description():
         get_package_share_directory("realsense2_camera")
     ) / "launch" / "rs_launch.py"
 
+    feature_tracker_share = Path(
+        get_package_share_directory("feature_tracker")
+    )
+    feature_config = feature_tracker_share / "config" / "d435i.yaml"
+
     realsense_include = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             str(realsense_launch_file)
@@ -51,14 +56,22 @@ def generate_launch_description():
         ],
     )
 
+    feature_tracker_node = Node(
+        package="feature_tracker",
+        executable="feature_tracker_node",
+        name="feature_tracker",
+        output="screen",
+        parameters=[str(feature_config)],
+    )
+
     data_sync_node = Node(
         package="vio_data_sync",
         executable="data_sync_node",
         name="vio_data_sync",
         output="screen",
         parameters=[{
-            "image_topic":
-                "/camera/camera/infra1/image_rect_raw",
+            "feature_topic":
+                "/feature_tracker/features",
             "imu_topic":
                 "/camera/camera/imu",
         }],
@@ -77,5 +90,6 @@ def generate_launch_description():
     return LaunchDescription([
         log_level_argument,
         realsense_driver,
+        feature_tracker_node,
         data_sync_node,
     ])

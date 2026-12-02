@@ -1,0 +1,8 @@
+imu_frontend:
+  ros__parameters:
+    imu:
+      accelerometer_noise_density: 0.08
+      gyroscope_noise_density: 0.004
+      accelerometer_random_walk: 0.00004
+      gyroscope_random_walk: 0.000002
+      gravity_magnitude: 9.81007
