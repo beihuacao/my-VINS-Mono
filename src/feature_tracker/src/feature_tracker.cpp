@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cassert>
 #include <numeric>
+#include <opencv2/calib3d.hpp>
 
 #include "feature_tracker/feature_tracker.hpp"
 
@@ -8,8 +9,9 @@
 namespace feature_tracker
 {
 
-FeatureTracker::FeatureTracker(const FeatureTrackerConfig &config)
-    : config_(config)
+FeatureTracker::FeatureTracker(const FeatureTrackerConfig &config, const CameraCalibration &camera_calibration)
+    : config_(config),
+	  camera_model_(camera_calibration)
 {
 
 }
@@ -20,16 +22,26 @@ void FeatureTracker::reset()
     previous_points_.clear();
     feature_ids_.clear();
     track_counts_.clear();
+
+	previous_normalized_points_.clear();
     previous_timestamp_ = -1.0;
 }
 
 
 TrackingResult FeatureTracker::process_image(const cv::Mat &gray_image, double timestamp)
 {
-    (void)timestamp;
+	if (gray_image.empty())
+		throw std::invalid_argument("Input image is empty");
+
+	if (gray_image.type() != CV_8UC1)
+		throw std::invalid_argument("FeatureTracker expects a CV_8UC1 image");
+
+	if (!camera_model_.matches_image_size(gray_image.cols, gray_image.rows))
+		throw std::invalid_argument("Input image size does not match camera calibration");
+
     TrackingResult result;
     // 首帧检测
-    if (previous_image_.empty()) {
+    if (previous_image_.empty() || previous_points_.empty()) {
 		initialize_features(gray_image);
 		previous_image_ = gray_image.clone();
 
@@ -39,6 +51,12 @@ TrackingResult FeatureTracker::process_image(const cv::Mat &gray_image, double t
         result.track_counts = track_counts_;
         result.added_count = previous_points_.size();
         result.is_first_frame = true;
+
+		result.observations = build_observations(
+			previous_points_,
+			feature_ids_,
+			track_counts_,
+			timestamp);
 
 		return result;
 	}
@@ -78,6 +96,17 @@ TrackingResult FeatureTracker::process_image(const cv::Mat &gray_image, double t
     const std::size_t optical_flow_count =
 		valid_current_points.size();
 
+	// 几何外点删除
+	const std::size_t ransac_removed_count = 
+		reject_outliers_with_f(
+			valid_previous_points,
+			valid_current_points,
+			valid_feature_ids,
+			valid_track_counts);
+
+	const std::size_t ransac_inlier_count = 
+		valid_current_points.size();
+
     // mask空间筛选：过于密集时，优先保留跟踪更久的点
     // LK 成功的区域可能集中挤在图像的一小块区域，需要让特征在整幅图像中分布的更加均匀
 	const cv::Mat feature_mask = apply_feature_mask(
@@ -86,15 +115,17 @@ TrackingResult FeatureTracker::process_image(const cv::Mat &gray_image, double t
 		valid_current_points,
 		valid_feature_ids,
 		valid_track_counts);
+
     // 空间优化后剩余的点
     const std::size_t selected_count =
 		valid_current_points.size();
     // 需要新增的点的数量
-	const std::size_t spatially_removed_count = optical_flow_count - selected_count;
+	const std::size_t spatially_removed_count = ransac_inlier_count - selected_count;
 
     result.tracked_previous_points = valid_previous_points;
     result.tracked_current_points = valid_current_points;
     result.optical_flow_count = optical_flow_count;
+	result.ransac_removed_count = ransac_removed_count;
     result.spatially_removed_count = spatially_removed_count;
 
     // 补点
@@ -114,15 +145,21 @@ TrackingResult FeatureTracker::process_image(const cv::Mat &gray_image, double t
     result.track_counts = valid_track_counts;
     result.added_count = new_points.size();
 
+	result.observations = build_observations(
+		valid_current_points,
+		valid_feature_ids,
+		valid_track_counts,
+		timestamp);
+	
     // 更新内部状态
 	previous_image_ = gray_image.clone();
 	previous_points_ = valid_current_points;
 	feature_ids_ = valid_feature_ids;
 	track_counts_ = valid_track_counts;
 
-
+	
     return result;
-}
+}	// end of process_image()
 
 std::vector<cv::Point2f> FeatureTracker::detect_features(
 	const cv::Mat &gray_image, int max_feature_count, const cv::Mat &mask) const
@@ -224,6 +261,157 @@ cv::Mat FeatureTracker::apply_feature_mask(const cv::Mat &gray_image, std::vecto
 }
 
 
+std::vector<FeatureObservation> FeatureTracker::build_observations(
+    const std::vector<cv::Point2f> &pixel_points,
+    const std::vector<int> &feature_ids,
+    const std::vector<int> &track_counts,
+	double timestamp)
+{
+	assert(pixel_points.size() == feature_ids.size());
+    assert(pixel_points.size() == track_counts.size());
+
+    const std::vector<cv::Point2f> normalized_points =
+        camera_model_.pixels_to_normalized(pixel_points);
+
+    assert(normalized_points.size() == pixel_points.size());
+
+	const double delta_time = 
+		previous_timestamp_ >= 0.0 ? timestamp - previous_timestamp_ : 0.0;
+
+	std::unordered_map<int, cv::Point2f> current_normalized_points;
+	current_normalized_points.reserve(feature_ids.size());
+
+    std::vector<FeatureObservation> observations;
+    observations.reserve(pixel_points.size());
+
+    for (std::size_t i = 0; i < pixel_points.size(); ++i) {
+        FeatureObservation observation;
+
+        observation.feature_id = feature_ids[i];
+        observation.pixel_point = pixel_points[i];
+        observation.normalized_point = normalized_points[i];
+        observation.track_count = track_counts[i];
+
+		observation.normalized_velocity = cv::Point2f(0.0F, 0.0F);
+
+		const auto previous_iterator = previous_normalized_points_.find(feature_ids[i]);
+
+		if (delta_time > 0.0 && previous_iterator != previous_normalized_points_.end()) {
+			observation.normalized_velocity = 
+				(normalized_points[i] - previous_iterator->second) / static_cast<float>(delta_time);
+		}
+
+        observations.push_back(observation);
+
+		current_normalized_points.emplace(
+			feature_ids[i],
+			normalized_points[i]);
+    }
+
+	previous_normalized_points_.swap(current_normalized_points);
+
+	previous_timestamp_ = timestamp;
+
+    return observations;
+
+}
+
+std::size_t FeatureTracker::reject_outliers_with_f(
+    std::vector<cv::Point2f> &previous_points,
+    std::vector<cv::Point2f> &current_points,
+    std::vector<int> &feature_ids,
+    std::vector<int> &track_counts) const
+{
+	assert(previous_points.size() == current_points.size());
+    assert(current_points.size() == feature_ids.size());
+    assert(current_points.size() == track_counts.size());
+
+	const std::size_t original_count = current_points.size();
+
+	// 至少有八对匹配，才进行RANSAC F 剔除外点
+	if (original_count < 8)
+		return 0;
+
+	const std::vector<cv::Point2f> normalized_previous_points = 
+		camera_model_.pixels_to_normalized(previous_points);
+
+	const std::vector<cv::Point2f> normalized_current_points = 
+		camera_model_.pixels_to_normalized(current_points);
+
+	assert(normalized_previous_points.size() == original_count);
+	assert(normalized_current_points.size() == original_count);
+
+	const float virtual_focal_length = 
+		static_cast<float>(config_.virtual_focal_length);
+	const float virtual_center_x = 
+		static_cast<float>(camera_model_.image_width()) / 2.0F;
+	const float virtual_center_y = 
+		static_cast<float>(camera_model_.image_height()) / 2.0F;
+
+	std::vector<cv::Point2f> virtual_previous_points;
+	std::vector<cv::Point2f> virtual_current_points;
+	virtual_previous_points.reserve(original_count);
+	virtual_current_points.reserve(original_count);
+
+	for (std::size_t i = 0; i < original_count; ++i) {
+        const cv::Point2f &previous_normalized =
+            normalized_previous_points[i];
+        const cv::Point2f &current_normalized =
+            normalized_current_points[i];
+
+        virtual_previous_points.emplace_back(
+            virtual_focal_length * previous_normalized.x + virtual_center_x,
+            virtual_focal_length * previous_normalized.y + virtual_center_y);
+
+        virtual_current_points.emplace_back(
+            virtual_focal_length * current_normalized.x + virtual_center_x,
+            virtual_focal_length * current_normalized.y + virtual_center_y);
+    }
+
+	std::vector<unsigned char> inlier_status;
+
+	const cv::Mat fundamental_matrix = 
+		cv::findFundamentalMat(
+			virtual_previous_points,
+			virtual_current_points,
+			cv::FM_RANSAC,
+			config_.f_ransac_threshold,
+			config_.f_ransac_confidence,
+			inlier_status);
+
+	// 几何模型估计失败时，不要误删除整帧特征
+	if (fundamental_matrix.empty() || inlier_status.size() != original_count)
+		return 0;
+
+	std::vector<cv::Point2f> selected_previous_points;
+
+    std::vector<cv::Point2f> selected_current_points;
+
+    std::vector<int> selected_feature_ids;
+    std::vector<int> selected_track_counts;
+
+    selected_previous_points.reserve(original_count);
+    selected_current_points.reserve(original_count);
+    selected_feature_ids.reserve(original_count);
+    selected_track_counts.reserve(original_count);
+
+	for (std::size_t i = 0; i < original_count; ++i) {
+        if (inlier_status[i] == 0) {
+            continue;
+        }
+        selected_previous_points.push_back(previous_points[i]);
+        selected_current_points.push_back(current_points[i]);
+        selected_feature_ids.push_back(feature_ids[i]);
+        selected_track_counts.push_back(track_counts[i]);
+    }
+
+	previous_points.swap(selected_previous_points);
+    current_points.swap(selected_current_points);
+    feature_ids.swap(selected_feature_ids);
+    track_counts.swap(selected_track_counts);
+
+    return original_count - current_points.size();
+}
 
 
 

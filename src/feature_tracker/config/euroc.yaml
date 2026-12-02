@@ -1,0 +1,30 @@
+feature_tracker:
+  ros__parameters:
+    image_topic: "/cam0/image_raw"
+    visualization_topic: "/feature_tracker/visualization"
+    feature_topic: "/feature_tracker/features"
+    
+    max_feature_count: 150
+    quality_level: 0.01
+    min_feature_distance: 30.0
+    large_image_interval_sec: 0.10
+    reset_image_interval_sec: 1.0
+    f_ransac_threshold: 1.0
+    f_ransac_confidence: 0.99
+    virtual_focal_length: 460.0
+    
+    camera:
+      image_width: 752
+      image_height: 480
+
+      fx: 4.616e+02
+      fy: 4.603e+02
+      cx: 3.630e+02
+      cy: 2.481e+02
+      
+      k1: -2.917e-01
+      k2: 8.228e-02
+      p1: 5.333e-05
+      p2: -1.578e-04
+
+      image_is_rectified: false

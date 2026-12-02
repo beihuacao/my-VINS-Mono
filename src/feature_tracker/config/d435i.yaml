@@ -1,0 +1,30 @@
+feature_tracker:
+  ros__parameters:
+    image_topic: "/camera/camera/infra1/image_rect_raw"
+    visualization_topic: "/feature_tracker/visualization"
+    feature_topic: "/feature_tracker/features"
+    
+    max_feature_count: 150
+    quality_level: 0.01
+    min_feature_distance: 30.0
+    large_image_interval_sec: 0.06
+    reset_image_interval_sec: 1.0
+    f_ransac_threshold: 1.0
+    f_ransac_confidence: 0.99
+    virtual_focal_length: 460.0
+    
+    camera:
+      image_width: 640
+      image_height: 480
+
+      fx: 386.7084655761719
+      fy: 386.7084655761719
+      cx: 319.1506042480469
+      cy: 242.39508056640625
+      
+      k1: 0.0
+      k2: 0.0
+      p1: 0.0
+      p2: 0.0
+
+      image_is_rectified: true
