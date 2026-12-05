@@ -6,8 +6,10 @@
 namespace vio_data_sync
 {
 
-DataSyncNode::DataSyncNode()
-	: rclcpp::Node("vio_data_sync")
+DataSyncNode::DataSyncNode(
+	MeasurementHandler measurement_handler)
+	: rclcpp::Node("vio_data_sync"),
+	  measurement_handler_(std::move(measurement_handler))
 {
 	RCLCPP_INFO(this->get_logger(), "VIO data synchronization node started");
 	// ROS 参数：视觉特征和 IMU 话题。
@@ -321,33 +323,33 @@ void DataSyncNode::log_measurements(const std::vector<SynchronizedMeasurement>& 
 			);
 			continue;
 		}
-		RCLCPP_DEBUG_STREAM(
-			get_logger(),
-			"Synchronized interval:"
-				<< " feature_range=["
-				<< measurement.start_timestamp_ns
-				<< ", "
-				<< measurement.end_timestamp_ns
-				<< "]"
-				<< ", imu_count="
-				<< measurement.imus.size()
-				<< ", feature_count="
-				<< measurement.feature_frame->observations.size()
-				<< ", imu_range=["
-				<< first_imu_time
-				<< ", "
-				<< last_imu_time
-				<< "]"
-				<< ", accumulated_dt_ns="
-				<< accumulated_imu_interval_ns
-				<< ", start_aligned="
-				<< (start_aligned ? "true" : "false")
-				<< ", end_aligned="
-				<< (end_aligned ? "true" : "false")
-				<< ", duration_aligned="
-				<< (duration_aligned ? "true" : "false")
-				<< ", feature_aligned="
-				<< (feature_aligned ? "true" : "false"));
+		// RCLCPP_DEBUG_STREAM(
+		// 	get_logger(),
+		// 	"Synchronized interval:"
+		// 		<< " feature_range=["
+		// 		<< measurement.start_timestamp_ns
+		// 		<< ", "
+		// 		<< measurement.end_timestamp_ns
+		// 		<< "]"
+		// 		<< ", imu_count="
+		// 		<< measurement.imus.size()
+		// 		<< ", feature_count="
+		// 		<< measurement.feature_frame->observations.size()
+		// 		<< ", imu_range=["
+		// 		<< first_imu_time
+		// 		<< ", "
+		// 		<< last_imu_time
+		// 		<< "]"
+		// 		<< ", accumulated_dt_ns="
+		// 		<< accumulated_imu_interval_ns
+		// 		<< ", start_aligned="
+		// 		<< (start_aligned ? "true" : "false")
+		// 		<< ", end_aligned="
+		// 		<< (end_aligned ? "true" : "false")
+		// 		<< ", duration_aligned="
+		// 		<< (duration_aligned ? "true" : "false")
+		// 		<< ", feature_aligned="
+		// 		<< (feature_aligned ? "true" : "false"));
 
 	}
 }
@@ -357,6 +359,7 @@ void DataSyncNode::process_loop()
 {
 	while (true) {
 		std::vector<SynchronizedMeasurement> measurements;
+		
 		{
 			std::unique_lock<std::mutex> lock(buffer_mutex_);
 			data_condition_.wait(
@@ -371,6 +374,21 @@ void DataSyncNode::process_loop()
 			measurements = get_measurements_locked();
 		}
 		log_measurements(measurements);
+
+		if (!measurement_handler_) {
+            continue;
+        }
+
+        for (const auto& measurement : measurements) {
+            try {
+                measurement_handler_(measurement);
+            } catch (const std::exception& exception) {
+                RCLCPP_ERROR_STREAM(
+                    get_logger(),
+                    "Synchronized measurement handler failed: "
+                        << exception.what());
+            }
+        }
 	}
 }
 

@@ -5,6 +5,7 @@
 #include <deque>
 #include <memory>
 #include <mutex>
+#include <functional>
 #include <optional>
 #include <thread>
 #include <vector>
@@ -22,7 +23,13 @@ namespace vio_data_sync {
 class DataSyncNode : public rclcpp::Node
 {
 public:
-	DataSyncNode();
+	using MeasurementHandler =
+        std::function<
+            void(const SynchronizedMeasurement&)>;
+
+	DataSyncNode(
+		MeasurementHandler measurement_handler = {});
+
 	~DataSyncNode() override;
 
 private:
@@ -69,7 +76,7 @@ private:
 
 	std::int64_t max_imu_interval_ns_{50'000'000};
 
-
+	MeasurementHandler measurement_handler_;
 
 };
 

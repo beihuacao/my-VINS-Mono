@@ -27,6 +27,11 @@ def generate_launch_description():
     )
     feature_config = feature_tracker_share / "config" / "d435i.yaml"
 
+    imu_frontend_share = Path(
+            get_package_share_directory("imu_frontend")
+    )
+    imu_config = imu_frontend_share / "config" / "d435i.yaml"
+
     realsense_include = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             str(realsense_launch_file)
@@ -69,12 +74,15 @@ def generate_launch_description():
         executable="data_sync_node",
         name="vio_data_sync",
         output="screen",
-        parameters=[{
+        parameters=[
+            str(imu_config),
+            {
             "feature_topic":
                 "/feature_tracker/features",
             "imu_topic":
                 "/camera/camera/imu",
-        }],
+            },
+        ],
         ros_arguments=[
             "--log-level",
             "info",

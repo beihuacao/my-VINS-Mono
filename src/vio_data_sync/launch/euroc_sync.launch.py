@@ -19,6 +19,11 @@ def generate_launch_description():
     )
     feature_config = feature_tracker_share / "config" / "euroc.yaml"
 
+    imu_frontend_share = Path(
+        get_package_share_directory("imu_frontend")
+    )
+    imu_config = imu_frontend_share / "config" / "euroc.yaml"
+
     feature_tracker_node = Node(
         package="feature_tracker",
         executable="feature_tracker_node",
@@ -32,10 +37,13 @@ def generate_launch_description():
         executable="data_sync_node",
         name="vio_data_sync",
         output="screen",
-        parameters=[{
-            "feature_topic": "/feature_tracker/features",
-            "imu_topic": "/imu0",
-        }],
+        parameters=[
+            str(imu_config),
+            {  
+                "feature_topic": "/feature_tracker/features",
+                "imu_topic": "/imu0",
+            },
+        ],
         ros_arguments=[
             "--log-level",
             "info",

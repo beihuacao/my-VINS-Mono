@@ -11,6 +11,11 @@ find_package(Eigen3 REQUIRED)
 
 add_library(imu_frontend
   src/imu_interpolation.cpp
+  src/imu_math.cpp
+  src/imu_state_propagation.cpp
+  src/imu_preintegration.cpp
+  src/imu_residual.cpp
+  src/imu_sequence_preintegration.cpp
 )
 
 target_compile_features(imu_frontend PUBLIC cxx_std_17)

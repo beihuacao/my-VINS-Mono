@@ -1,4 +1,4 @@
-imu_frontend:
+vio_data_sync:
   ros__parameters:
     imu:
       accelerometer_noise_density: 0.1

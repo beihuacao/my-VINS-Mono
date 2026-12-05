@@ -14,6 +14,7 @@ find_package(vio_interfaces REQUIRED)
 add_executable(data_sync_node
   src/main.cpp
   src/data_sync_node.cpp
+  src/imu_frontend_processor.cpp
 )
 
 target_include_directories(data_sync_node PRIVATE
